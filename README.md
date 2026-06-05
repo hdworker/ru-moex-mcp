@@ -1,185 +1,149 @@
 # moex-mcp
 
-[![CI](https://github.com/hdworker/moex-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/hdworker/moex-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/hdworker/ru-moex-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/hdworker/ru-moex-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![MCP](https://img.shields.io/badge/MCP-compatible-blueviolet)](https://modelcontextprotocol.io)
+[![MOEX](https://img.shields.io/badge/MOEX-ISS%20%2F%20ALGOPACK-orange)](https://data.moex.com)
+[![Tools](https://img.shields.io/badge/tools-24-green)]()
 
-Moscow Exchange (MOEX) ISS / ALGOPACK MCP server for [Vibe-Trading](https://github.com/your-org/vibe-trading).
+MCP-сервер с данными Московской Биржи (MOEX ISS / ALGOPACK) для AI-агентов.
 
-A thin async wrapper around the official [`moexalgo`](https://pypi.org/project/moexalgo/) Python
-library, exposing 24 read-only tools to an MCP-aware agent (LLM):
+Тонкая асинхронная обёртка над официальной Python-библиотекой [`moexalgo`](https://pypi.org/project/moexalgo/),
+предоставляющая 24 read-only инструмента любому MCP-совместимому агенту (LLM):
 
-* **3 meta** — engine / market / board discovery (no broker call)
-* **10 market** — market-wide ALGOPACK feeds (candles, marketdata, orderbook, trades, tradestats, orderstats, obstats, futoi, hi2, alerts)
-* **10 ticker** — per-instrument ALGOPACK feeds
-* **1 calendar** — production calendar
+* **3 meta** — обзор движков / рынков / бордов (без обращения к бирже)
+* **10 market** — потоки ALGOPACK по всему рынку (candles, marketdata, orderbook, trades, tradestats, orderstats, obstats, futoi, hi2, alerts)
+* **10 ticker** — потоки ALGOPACK по одному инструменту
+* **1 calendar** — производственный календарь
 
-There are **no write endpoints**: MOEX ISS is read-only by design, and the
-ALGOPACK tier carries no trading API. As a result, moex-mcp has no mandate
-gate, no kill switch, no audit ledger — every tool is callable as long as
-the broker accepts the call.
+Записывающих эндпоинтов нет: MOEX ISS по дизайну read-only, а ALGOPACK не предоставляет торговый API.
+Поэтому у moex-mcp нет mandate-шлюза, kill-switch и журнала аудита — каждый инструмент вызывается напрямую,
+если биржа принимает запрос.
 
-## Quick start
+## Возможности
+
+| 📊 Данные | 🔌 Транспорт | 🔐 Авторизация | 🛠️ Инструменты |
+|-----------|-------------|----------------|----------------|
+| MOEX ISS + ALGOPACK | stdio / HTTP | ALGOPACK Bearer token | 24 read-only |
+| Акции, фьючерсы, облигации, валюта | FastMCP | 4 инструмента без auth | Только чтение |
+| Свечи, стакан, сделки, статистика | Python 3.12+ | `MOEXALGO_TOKEN` | Opencode skill в комплекте |
+
+## Быстрый старт
 
 ```bash
-# 1. Install
-cd ~/eth/moex-mcp
-uv sync --extra dev                      # or: pip install -e ".[dev]"
+# 1. Установка
+git clone https://github.com/hdworker/ru-moex-mcp.git
+cd ru-moex-mcp
+uv sync --extra dev                      # или: pip install -e ".[dev]"
 
-# 2. Configure
+# 2. Настройка
 cp .env.example .env
-$EDITOR .env                              # set MOEXALGO_TOKEN (ALGOPACK Bearer)
+$EDITOR .env                              # укажите MOEXALGO_TOKEN (ALGOPACK Bearer)
 
-# 3. Run (stdio for embedding into Vibe-Trading)
+# 3a. Запуск через stdio (для встраивания в AI-агент)
 uv run python -m moex_mcp.server.mcp_server --transport stdio
 
-# 3b. Or run over HTTP for curl testing
+# 3b. Или запуск через HTTP (для тестирования через curl)
 uv run python -m moex_mcp.server.mcp_server --transport http --port 8002
 ```
 
-Get an ALGOPACK API key at <https://data.moex.com/personal-account> (scope
-`iss_algopack` is required for the broker endpoints; the public ISS
-endpoints — engine / market / security master / ticker info — work without
-any credentials).
+Получите ALGOPACK API-ключ на <https://data.moex.com/personal-account> (требуется scope
+`iss_algopack` для биржевых эндпоинтов; публичные ISS-эндпоинты — engine / market / security master / ticker info —
+работают без учётных данных).
 
-## Tool surface
+## Каталог инструментов
 
-| Tool | Scope | Auth | Returns |
-|------|-------|------|---------|
-| `moex_list_engines` | meta | none | static: 3 engines |
-| `moex_list_markets` | meta | none | static: 7 markets |
-| `moex_resolve_market` | meta | none | `EQ`→`stock`, `FO`→`futures`, `FX`→`currency`, … |
-| `moex_list_securities` | market | ALGOPACK | every secid in a market |
-| `moex_get_market_candles` | market | ALGOPACK | 2 latest minute candles per secid |
-| `moex_get_market_marketdata` | market | ALGOPACK | current snapshot (filterable) |
-| `moex_get_market_trades` | market | ALGOPACK | latest public trades |
-| `moex_get_market_tradestats` | market | ALGOPACK | TradeStats for the whole market |
-| `moex_get_market_orderstats` | market | ALGOPACK | OrderStats for the whole market |
-| `moex_get_market_obstats` | market | ALGOPACK | ObStats for the whole market |
-| `moex_get_market_futoi` | market | ALGOPACK | aggregate Futoi (FO only) |
-| `moex_get_market_hi2` | market | ALGOPACK | market-wide HI2 |
-| `moex_get_market_alerts` | market | ALGOPACK | market-wide MegaAlerts |
-| `moex_get_ticker_info` | ticker | none (public ISS) | static info for one secid |
-| `moex_get_ticker_candles` | ticker | ALGOPACK | OHLCV over `[start, end]` |
-| `moex_get_ticker_orderbook` | ticker | ALGOPACK | current L2 snapshot |
-| `moex_get_ticker_trades` | ticker | ALGOPACK | recent public trades |
-| `moex_get_ticker_tradestats` | ticker | ALGOPACK | TradeStats for one secid |
-| `moex_get_ticker_orderstats` | ticker | ALGOPACK | OrderStats for one secid |
-| `moex_get_ticker_obstats` | ticker | ALGOPACK | ObStats for one secid |
-| `moex_get_ticker_futoi` | ticker | ALGOPACK | Futoi for one contract (FO only) |
-| `moex_get_ticker_hi2` | ticker | ALGOPACK | HI2 for one secid |
-| `moex_get_ticker_alerts` | ticker | ALGOPACK | MegaAlerts for one secid |
-| `moex_get_calendar` | calendar | ALGOPACK | production calendar |
+| Инструмент | Категория | Авторизация | Возвращает |
+|------------|-----------|-------------|------------|
+| `moex_list_engines` | meta | нет | статически: 3 движка |
+| `moex_list_markets` | meta | нет | статически: 7 рынков |
+| `moex_resolve_market` | meta | нет | `EQ`→`stock`, `FO`→`futures`, `FX`→`currency`, … |
+| `moex_list_securities` | market | ALGOPACK | все secid на рынке |
+| `moex_get_market_candles` | market | ALGOPACK | 2 последние минутные свечи на инструмент |
+| `moex_get_market_marketdata` | market | ALGOPACK | текущий снимок (фильтруемый) |
+| `moex_get_market_trades` | market | ALGOPACK | последние публичные сделки |
+| `moex_get_market_tradestats` | market | ALGOPACK | TradeStats по всему рынку |
+| `moex_get_market_orderstats` | market | ALGOPACK | OrderStats по всему рынку |
+| `moex_get_market_obstats` | market | ALGOPACK | ObStats по всему рынку |
+| `moex_get_market_futoi` | market | ALGOPACK | агрегированный Futoi (только FO) |
+| `moex_get_market_hi2` | market | ALGOPACK | HI2 по всему рынку |
+| `moex_get_market_alerts` | market | ALGOPACK | MegaAlerts по всему рынку |
+| `moex_get_ticker_info` | ticker | нет (публичный ISS) | статическая информация по secid |
+| `moex_get_ticker_candles` | ticker | ALGOPACK | OHLCV за `[start, end]` |
+| `moex_get_ticker_orderbook` | ticker | ALGOPACK | текущий снимок стакана L2 |
+| `moex_get_ticker_trades` | ticker | ALGOPACK | последние публичные сделки |
+| `moex_get_ticker_tradestats` | ticker | ALGOPACK | TradeStats по одному secid |
+| `moex_get_ticker_orderstats` | ticker | ALGOPACK | OrderStats по одному secid |
+| `moex_get_ticker_obstats` | ticker | ALGOPACK | ObStats по одному secid |
+| `moex_get_ticker_futoi` | ticker | ALGOPACK | Futoi по одному контракту (только FO) |
+| `moex_get_ticker_hi2` | ticker | ALGOPACK | HI2 по одному secid |
+| `moex_get_ticker_alerts` | ticker | ALGOPACK | MegaAlerts по одному secid |
+| `moex_get_calendar` | calendar | ALGOPACK | производственный календарь |
 
-### Market aliases (any of these works)
+### Алиасы рынков (любой из них работает)
 
-| Canonical | Aliases |
-|-----------|---------|
+| Каноническое | Алиасы |
+|--------------|--------|
 | `stock` | `stocks`, `equity`, `eq`, `shares` |
 | `futures` | `forts`, `fo`, `options` |
 | `currency` | `currencies`, `fx`, `selt`, `cets` |
-| `bonds` | (TQOB board) |
+| `bonds` | (TQOB) |
+| `index` | (SNDX) |
 
-### Candle periods
+### Таймфреймы свечей
 
 `1min`, `5min`, `10min`, `15min`, `20min`, `30min`, `1h`, `2h`, `3h`, `6h`,
-`12h`, `1D`, `5D`, `10D`, `1W`, `2W`, `4W`, `1M` — exactly the strings
-moexalgo's `CandlePeriod` enum accepts.
+`12h`, `1D`, `5D`, `10D`, `1W`, `2W`, `4W`, `1M` — строки, которые принимает
+`CandlePeriod` moexalgo.
 
-## Common Pitfalls
+## Подключение к AI-агентам
 
-These are the most frequent errors when calling moex-mcp tools. The server
-now includes detailed descriptions and examples in each tool's docstring,
-but it's worth knowing the rules:
-
-### Date format: `YYYY-MM-DD` only
-
-All `start`, `end`, and `date` arguments accept **date-only strings**:
-
-```
-✅ "2026-06-04"
-❌ "2026-06-04 14:00:00"   → Invalid isoformat string
-❌ "2026-06-04T14:00:00"   → Invalid isoformat string
-```
-
-### `fields` parameter: native array, not a string
-
-```json
-✅ ["SECID", "LAST", "VOLTODAY"]
-❌ "[\"SECID\", \"LAST\"]"   → Input should be a valid list
-```
-
-### Candle limit: 500 max
-
-`moex_get_ticker_candles` returns at most 500 candles. Use `latest=true`
-to get the most recent data; without it you may get empty results or
-candles from the beginning of a wide range.
-
-## Opencode Skill
-
-This repository includes an opencode skill at `skills/moex-mcp-usage/` that
-encodes all calling rules, anti-patterns, and common workflows. Load it when
-working with moex-mcp tools to avoid the errors above.
-
-## Response envelopes
-
-Every tool returns a JSON string. Successes serialise the data with
-`json.dumps(..., default=str)`. Failures produce a uniform error envelope so
-the LLM can branch on `kind`:
+### Opencode: формат `mcp {}`
 
 ```jsonc
-// success
-{"market": "stock", "board": null, "securities": [{"secid": "SBER", ...}]}
-
-// auth failure (401/403 from the broker)
-{"status": "error", "op": "moex_get_ticker_candles", "kind": "auth",
- "error": "moex ISS auth failure (HTTP 401): ...", "hint": "Set MOEXALGO_TOKEN..."}
-
-// rate-limited (429)
-{"status": "error", "op": "...", "kind": "rate_limit",
- "error": "...", "hint": "Back off and retry; the broker enforced its quota."}
-
-// network / timeout / DNS
-{"status": "error", "op": "...", "kind": "transport", "error": "..."}
-
-// moexalgo / bad arg
-{"status": "error", "op": "...", "kind": "broker", "error": "..."}
-
-// anything else (ValueError, etc.)
-{"status": "error", "op": "...", "kind": "internal", "error": "..."}
+// ~/.config/opencode/opencode.json
+{
+  "mcp": {
+    "moex": {
+      "type": "local",
+      "command": [
+        "uv", "run", "--project", "/path/to/ru-moex-mcp", "python", "-m",
+        "moex_mcp.server.mcp_server", "--transport", "stdio"
+      ],
+      "environment": {
+        "MOEXALGO_TOKEN": "${env:MOEXALGO_TOKEN}"
+      }
+    }
+  }
+}
 ```
 
-The `kind` values are stable and are the only thing the LLM should branch on.
+Или, если moex-mcp установлен в то же виртуальное окружение, что и агент:
 
-## Environment
+```jsonc
+{
+  "mcp": {
+    "moex": {
+      "type": "local",
+      "command": ["moex-mcp", "--transport", "stdio"],
+      "environment": {
+        "MOEXALGO_TOKEN": "${env:MOEXALGO_TOKEN}"
+      }
+    }
+  }
+}
+```
 
-| Var | Default | Purpose |
-|-----|---------|---------|
-| `MOEXALGO_TOKEN` | (empty = public ISS only) | ALGOPACK Bearer token |
-| `MOEX_TOKEN` | (empty) | alias for `MOEXALGO_TOKEN` |
-| `MOEXALGO_BASE_URL` | (auto) | override ISS base URL (testnet / mock) |
-| `MOEX_BASE_URL` | (empty) | alias for `MOEXALGO_BASE_URL` |
-| `MOEX_HTTP_TIMEOUT` | `300` | per-request timeout (seconds) |
-| `MOEX_USER_AGENT` | `moex-mcp/0.1.0` | HTTP `User-Agent` header |
-| `MOEX_MCP_LOG_LEVEL` | `INFO` | logger level |
-| `MOEX_MCP_HOST` | `127.0.0.1` | HTTP host (when `--transport http`) |
-| `MOEX_MCP_PORT` | `8002` | HTTP port (when `--transport http`) |
-
-> **Never commit `.env`.** It's git-ignored by default and chmod 600'd
-> at create time; the `.env.example` template is the only file in the
-> repository that mentions the env-var names.
-
-## Integration with Vibe-Trading
-
-Add an entry to your Vibe-Trading `agent.json` MCP registry:
+### Claude Desktop / Cursor: формат `mcpServers {}`
 
 ```json
 {
   "mcpServers": {
     "moex": {
       "command": "uv",
-      "args": ["run", "--project", "~/eth/moex-mcp", "python", "-m",
+      "args": ["run", "--project", "/path/to/ru-moex-mcp", "python", "-m",
                "moex_mcp.server.mcp_server", "--transport", "stdio"],
       "env": {
         "MOEXALGO_TOKEN": "${MOEXALGO_TOKEN}"
@@ -189,7 +153,7 @@ Add an entry to your Vibe-Trading `agent.json` MCP registry:
 }
 ```
 
-Or, if moex-mcp is installed in the same venv as the agent:
+Или, если moex-mcp установлен в общее окружение:
 
 ```json
 {
@@ -205,67 +169,151 @@ Or, if moex-mcp is installed in the same venv as the agent:
 }
 ```
 
-## Architecture
+### Другие агенты (Cline, Continue, Zed и т.д.)
+
+Совместимый клиент должен поддерживать [Model Context Protocol](https://modelcontextprotocol.io).
+Формат конфигурации может отличаться — обратитесь к документации вашего агента.
+
+## Типичные ошибки
+
+Это самые частые ошибки при вызове инструментов moex-mcp. Подробные описания и примеры теперь
+встроены в docstring каждого инструмента, но правила стоит знать заранее:
+
+### Формат дат: только `YYYY-MM-DD`
+
+Все аргументы `start`, `end` и `date` принимают **только дату**:
 
 ```
-+--------------------+        +---------------------------+
-|   Vibe-Trading     | stdio  |   moex-mcp process        |
-|   agent loop       |<------>|   - FastMCP server        |
-|                    |  HTTP  |   - 24 read tools (3+10+  |
-|                    |        |     10+1, no write side)  |
-+--------------------+        +-------------+-------------+
-                                            |
-                                            v
-                                +-----------------------+
-                                |  moexalgo.Session     |
-                                |  (sync httpx, thx     |
-                                |   asyncio.to_thread)  |
-                                +-----------+-----------+
-                                            |
-                          +-----------------+-----------------+
-                          v                 v                 v
-                  public ISS        ALGOPACK /iss       ALGOPACK /iss
-                  (no auth)         iss_algopack Bearer  iss_algopack Bearer
-                  iss.moex.com      apim.moex.com        apim.moex.com
+✅ "2026-06-04"
+❌ "2026-06-04 14:00:00"   → Invalid isoformat string
+❌ "2026-06-04T14:00:00"   → Invalid isoformat string
 ```
 
-* The public ISS endpoint (`https://iss.moex.com/iss`) requires no credentials
-  — it serves engine / market / security-master / ticker-info queries.
-* The ALGOPACK endpoint (`https://apim.moex.com/iss`) requires a Bearer
-  token with `iss_algopack` scope — it serves the heavy time-series data.
-* moexalgo's `Session` is synchronous and the underlying async path is
-  partially broken (`BaseClient` asserts `sync=True`), so we run every
-  moexalgo call through `loop.run_in_executor(None, ...)`. This serialises
-  the broker access; the broker doesn't need parallelism.
+### Параметр `fields`: нативный массив, а не строка
 
-## Why moexalgo (and not a hand-rolled httpx client)?
+```json
+✅ ["SECID", "LAST", "VOLTODAY"]
+❌ "[\"SECID\", \"LAST\"]"   → Input should be a valid list
+```
 
-`moexalgo` is the **official** MOEX-published Python client. It is:
+### Лимит свечей: 500 максимум
 
-* Battle-tested against the broker's URL / parameter conventions
-* The only documented path for ALGOPACK's `iss_algopack` scope
-* Maintained by MOEX itself (the API is its public surface)
+`moex_get_ticker_candles` возвращает не более 500 свечей. Используйте `latest=true`,
+чтобы получить самые свежие данные; без него вы можете получить пустой результат
+или свечи с начала широкого диапазона.
 
-A hand-rolled client would be a multi-week project of reverse-engineering
-the parameter names, the cursor pagination model, and the response schemas.
-moexalgo does all of that; we just need to wrap it in an async, MCP-shaped
-envelope. License-wise: moexalgo is MIT.
+## Opencode Skill
 
-The one rough edge is that the async client path is broken at
-`moexalgo.session.BaseClient.__init__` (`assert sync`), so we use the
-synchronous `Session` and dispatch through the default executor.
+Этот репозиторий включает opencode-skill в `skills/moex-mcp-usage/`, который кодифицирует
+все правила вызова, анти-паттерны и типичные сценарии. Загрузите его при работе с
+инструментами moex-mcp, чтобы избежать ошибок выше.
 
-## Development
+## Формат ответов
+
+Каждый инструмент возвращает JSON-строку. Успешные ответы сериализуются через
+`json.dumps(..., default=str)`. Ошибки приводят к единому формату envelope, чтобы
+агент мог ветвиться по `kind`:
+
+```jsonc
+// успех
+{"market": "stock", "board": null, "securities": [{"secid": "SBER", ...}]}
+
+// ошибка авторизации (401/403)
+{"status": "error", "op": "moex_get_ticker_candles", "kind": "auth",
+ "error": "moex ISS auth failure (HTTP 401): ...", "hint": "Set MOEXALGO_TOKEN..."}
+
+// превышение лимита запросов (429)
+{"status": "error", "op": "...", "kind": "rate_limit",
+ "error": "...", "hint": "Back off and retry; the broker enforced its quota."}
+
+// сетевая ошибка / таймаут
+{"status": "error", "op": "...", "kind": "transport", "error": "..."}
+
+// ошибка moexalgo / неверный аргумент
+{"status": "error", "op": "...", "kind": "broker", "error": "..."}
+
+// прочее (ValueError и т.д.)
+{"status": "error", "op": "...", "kind": "internal", "error": "..."}
+```
+
+Значения `kind` стабильны и являются единственным полем, по которому агент должен ветвиться.
+
+## Переменные окружения
+
+| Переменная | По умолчанию | Назначение |
+|------------|--------------|------------|
+| `MOEXALGO_TOKEN` | (пусто = только публичный ISS) | ALGOPACK Bearer token |
+| `MOEX_TOKEN` | (пусто) | алиас для `MOEXALGO_TOKEN` |
+| `MOEXALGO_BASE_URL` | (авто) | переопределить базовый URL ISS (тестнет / мок) |
+| `MOEX_BASE_URL` | (пусто) | алиас для `MOEXALGO_BASE_URL` |
+| `MOEX_HTTP_TIMEOUT` | `300` | таймаут одного запроса (секунды) |
+| `MOEX_USER_AGENT` | `moex-mcp/0.1.0` | HTTP-заголовок `User-Agent` |
+| `MOEX_MCP_LOG_LEVEL` | `INFO` | уровень логирования |
+| `MOEX_MCP_HOST` | `127.0.0.1` | HTTP-хост (при `--transport http`) |
+| `MOEX_MCP_PORT` | `8002` | HTTP-порт (при `--transport http`) |
+
+> **Никогда не коммитьте `.env`.** Файл по умолчанию в `.gitignore` с правами 600.
+> Шаблон `.env.example` — единственный файл в репозитории, где упоминаются имена переменных.
+
+## Архитектура
+
+```
++---------------------+        +----------------------------+
+|   AI-агент (MCP)    | stdio  |   процесс moex-mcp         |
+|   Claude / Opencode |<------>|   - FastMCP сервер          |
+|   Cursor / Cline    |  HTTP  |   - 24 read-инструмента     |
+|                     |        |     (3+10+10+1, без записи) |
++---------------------+        +--------------+-------------+
+                                             |
+                                             v
+                                +-------------------------+
+                                |  moexalgo.Session       |
+                                |  (sync httpx, через     |
+                                |   asyncio.to_thread)    |
+                                +-----------+-------------+
+                                            |
+                          +-----------------+----------------+
+                          v                 v                v
+                  публичный ISS      ALGOPACK /iss     ALGOPACK /iss
+                  (без auth)         iss_algopack      iss_algopack
+                  iss.moex.com       apim.moex.com     apim.moex.com
+```
+
+* Публичный ISS-эндпоинт (`https://iss.moex.com/iss`) не требует учётных данных
+  — обслуживает запросы по движкам / рынкам / справочнику инструментов / информации о тикере.
+* ALGOPACK-эндпоинт (`https://apim.moex.com/iss`) требует Bearer-токен со scope `iss_algopack`
+  — обслуживает тяжёлые временные ряды.
+* `moexalgo.Session` синхронный, асинхронный путь сломан (`BaseClient` проверяет `assert sync`),
+  поэтому мы выполняем каждый вызов через `loop.run_in_executor(None, ...)`. Это сериализует
+  обращения к бирже; параллелизм ей не нужен.
+
+## Почему moexalgo, а не собственный httpx-клиент?
+
+`moexalgo` — **официальный** Python-клиент, опубликованный MOEX. Он:
+
+* Проверен на соответствие URL-конвенциям и параметрам биржи
+* Единственный задокументированный путь для scope `iss_algopack`
+* Поддерживается самой MOEX (API — это её публичная поверхность)
+
+Собственный клиент — это многонедельный проект по обратной разработке имён параметров,
+модели курсорной пагинации и схем ответов. moexalgo делает всё это; нам нужно лишь
+обернуть его в асинхронный MCP-конверт. Лицензия moexalgo — MIT.
+
+Единственная шероховатость — сломанный асинхронный путь клиента
+(`moexalgo.session.BaseClient.__init__` проверяет `assert sync`), поэтому мы используем
+синхронный `Session` и диспетчеризуем через default executor.
+
+## Разработка
 
 ```bash
 make install          # uv sync --extra dev
-make test             # 48 tests, ~2s
+make test             # 48 тестов, ~2с
 make lint             # ruff check
 make format           # ruff format
-make run-stdio        # stdio transport (default for Vibe-Trading)
-make run-http         # HTTP transport on :8002 (curl testing)
+make run-stdio        # stdio-транспорт (по умолчанию для AI-агентов)
+make run-http         # HTTP-транспорт на :8002 (для curl-тестов)
 ```
 
-## License
+## Лицензия
 
 MIT

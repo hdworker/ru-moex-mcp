@@ -10,17 +10,14 @@
 
 MCP-сервер с данными Московской Биржи (MOEX ISS / ALGOPACK) для AI-агентов.
 
-Тонкая асинхронная обёртка над официальной Python-библиотекой [`moexalgo`](https://pypi.org/project/moexalgo/),
-предоставляющая 24 read-only инструмента любому MCP-совместимому агенту (LLM):
+Я взял официальную Python-библиотеку [`moexalgo`](https://pypi.org/project/moexalgo/), и реализовал её в виде доступного любому агенту инструмента, для вызова из LLM:
 
 * **3 meta** — обзор движков / рынков / бордов (без обращения к бирже)
 * **10 market** — потоки ALGOPACK по всему рынку (candles, marketdata, orderbook, trades, tradestats, orderstats, obstats, futoi, hi2, alerts)
 * **10 ticker** — потоки ALGOPACK по одному инструменту
 * **1 calendar** — производственный календарь
 
-Записывающих эндпоинтов нет: MOEX ISS по дизайну read-only, а ALGOPACK не предоставляет торговый API.
-Поэтому у moex-mcp нет mandate-шлюза, kill-switch и журнала аудита — каждый инструмент вызывается напрямую,
-если биржа принимает запрос.
+Спроектировано для прямого получения данных в терминал агента — если биржа принимает запрос, ответ возвращается в терминал и в зависимости от вызванной модели, интерпретируется уже вами.
 
 ## Возможности
 
@@ -49,7 +46,7 @@ uv run python -m moex_mcp.server.mcp_server --transport stdio
 uv run python -m moex_mcp.server.mcp_server --transport http --port 8002
 ```
 
-Получите ALGOPACK API-ключ на <https://data.moex.com/personal-account> (требуется scope
+Получить ALGOPACK API-ключ можно "пока что бесплатно" на <https://data.moex.com/personal-account> (требуется scope
 `iss_algopack` для биржевых эндпоинтов; публичные ISS-эндпоинты — engine / market / security master / ticker info —
 работают без учётных данных).
 
@@ -226,9 +223,6 @@ uv run python -m moex_mcp.server.mcp_server --transport http --port 8002
 {"status": "error", "op": "...", "kind": "rate_limit",
  "error": "...", "hint": "Back off and retry; the broker enforced its quota."}
 
-// сетевая ошибка / таймаут
-{"status": "error", "op": "...", "kind": "transport", "error": "..."}
-
 // ошибка moexalgo / неверный аргумент
 {"status": "error", "op": "...", "kind": "broker", "error": "..."}
 
@@ -252,7 +246,6 @@ uv run python -m moex_mcp.server.mcp_server --transport http --port 8002
 | `MOEX_MCP_HOST` | `127.0.0.1` | HTTP-хост (при `--transport http`) |
 | `MOEX_MCP_PORT` | `8002` | HTTP-порт (при `--transport http`) |
 
-> **Никогда не коммитьте `.env`.** Файл по умолчанию в `.gitignore` с правами 600.
 > Шаблон `.env.example` — единственный файл в репозитории, где упоминаются имена переменных.
 
 ## Архитектура
@@ -287,14 +280,6 @@ uv run python -m moex_mcp.server.mcp_server --transport http --port 8002
   поэтому мы выполняем каждый вызов через `loop.run_in_executor(None, ...)`. Это сериализует
   обращения к бирже; параллелизм ей не нужен.
 
-## Почему moexalgo, а не собственный httpx-клиент?
-
-`moexalgo` — **официальный** Python-клиент, опубликованный MOEX. Он:
-
-* Проверен на соответствие URL-конвенциям и параметрам биржи
-* Единственный задокументированный путь для scope `iss_algopack`
-* Поддерживается самой MOEX (API — это её публичная поверхность)
-
 Собственный клиент — это многонедельный проект по обратной разработке имён параметров,
 модели курсорной пагинации и схем ответов. moexalgo делает всё это; нам нужно лишь
 обернуть его в асинхронный MCP-конверт. Лицензия moexalgo — MIT.
@@ -316,4 +301,7 @@ make run-http         # HTTP-транспорт на :8002 (для curl-тест
 
 ## Лицензия
 
-MIT
+MIT (c) Сергей Гришин
+
+Поддержать идею алгоритмической торговли и поделиться пожеланиями доработок в будущем:
+<https://yoomoney.ru/to/410016926094360>

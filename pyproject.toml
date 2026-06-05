@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moex-mcp"
+version = "0.1.0"
+description = "MOEX ISS / ALGOPACK MCP server for Vibe-Trading"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [
+    { name = "hdworker", email = "hdworker@yandex.ru" },
+]
+keywords = ["moex", "mcp", "algopack", "iss", "bonds", "trading", "russia"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = [
+    "httpx>=0.28.0",
+    "fastmcp>=2.0.0",
+    "pydantic>=2.0.0",
+    "python-dotenv>=1.0.0",
+    # moexalgo is the official MOEX library; it pulls httpx, orjson, pandas
+    "moexalgo[dataframe]>=2.5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+moex-mcp = "moex_mcp.server.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/hdworker/moex-mcp"
+Repository = "https://github.com/hdworker/moex-mcp"
+Issues = "https://github.com/hdworker/moex-mcp/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+moex_mcp = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
